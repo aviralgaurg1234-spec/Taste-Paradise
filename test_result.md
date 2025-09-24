@@ -135,6 +135,21 @@ backend:
         agent: "testing"
         comment: "✅ TESTED: GET /api/menu/categories returns 4 categories (Starters, Main Course, Beverages, Desserts). GET /api/menu/items returns 12 items including key items like Butter Chicken, Paneer Tikka, Biryani Veg. All items have proper pricing and category mapping."
 
+  - task: "Menu management CRUD operations"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added comprehensive menu management APIs: PUT /api/menu/items/{item_id}, DELETE /api/menu/items/{item_id}, PUT /api/menu/categories/{category_id}, DELETE /api/menu/categories/{category_id}, with filtering support"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED ALL NEW MENU MANAGEMENT APIs: (1) PUT /api/menu/items/{item_id} - Successfully updated menu item name, price (₹180→₹230), and prep time. (2) DELETE /api/menu/items/{item_id} - Soft delete working correctly (is_available=false). (3) PUT /api/menu/categories/{category_id} - Category update working with name and description changes. (4) DELETE /api/menu/categories/{category_id} - Correctly prevents deletion when category has active items (HTTP 400 error). (5) GET /api/menu/items?include_unavailable=true - Filter working (11 vs 12 items). (6) GET /api/menu/categories?include_inactive=true - Filter working correctly. (7) POST /api/menu/items - New item creation working (Test Special Dish ₹299). (8) POST /api/menu/categories - New category creation working (Test Specials). All 8 new menu management endpoints tested successfully with 100% pass rate."
+
   - task: "Order creation and management API"
     implemented: true
     working: true
