@@ -219,8 +219,10 @@ async def create_menu_item(item: MenuItemCreate):
     return item_obj
 
 @api_router.get("/menu/items", response_model=List[MenuItem])
-async def get_menu_items(category_id: Optional[str] = None):
-    query = {"is_available": True}
+async def get_menu_items(category_id: Optional[str] = None, include_unavailable: bool = False):
+    query = {}
+    if not include_unavailable:
+        query["is_available"] = True
     if category_id:
         query["category_id"] = category_id
     
@@ -234,6 +236,45 @@ async def get_menu_item(item_id: str):
         raise HTTPException(status_code=404, detail="Menu item not found")
     item = parse_from_mongo(item)
     return MenuItem(**item)
+
+@api_router.put("/menu/items/{item_id}", response_model=MenuItem)
+async def update_menu_item(item_id: str, item: MenuItemCreate):
+    # Verify item exists
+    existing_item = await db.menu_items.find_one({"id": item_id})
+    if not existing_item:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    
+    # Verify category exists
+    category = await db.menu_categories.find_one({"id": item.category_id})
+    if not category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    item_data = prepare_for_mongo(item.dict())
+    item_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+    
+    await db.menu_items.update_one(
+        {"id": item_id},
+        {"$set": item_data}
+    )
+    
+    updated_item = await db.menu_items.find_one({"id": item_id})
+    updated_item = parse_from_mongo(updated_item)
+    return MenuItem(**updated_item)
+
+@api_router.delete("/menu/items/{item_id}")
+async def delete_menu_item(item_id: str):
+    # Verify item exists
+    existing_item = await db.menu_items.find_one({"id": item_id})
+    if not existing_item:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    
+    # Soft delete by setting is_available to False
+    await db.menu_items.update_one(
+        {"id": item_id},
+        {"$set": {"is_available": False, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"message": "Menu item deleted successfully"}
 
 # Order endpoints
 @api_router.post("/orders", response_model=Order)
