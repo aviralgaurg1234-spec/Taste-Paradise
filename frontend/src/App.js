@@ -1037,6 +1037,7 @@ const Navigation = () => {
     { path: '/new-order', label: 'New Order', icon: '➕' },
     { path: '/orders', label: 'Orders', icon: '📋' },
     { path: '/kots', label: 'Kitchen', icon: '🍳' },
+    { path: '/menu-management', label: 'Menu', icon: '📝' },
   ];
 
   return (
