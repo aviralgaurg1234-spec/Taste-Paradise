@@ -566,9 +566,20 @@ async def get_dashboard_stats():
         "created_at": {"$gte": today.isoformat()}
     })
     
-    # Today's revenue
+    # Today's cancelled orders
+    todays_cancelled = await db.orders.count_documents({
+        "created_at": {"$gte": today.isoformat()},
+        "status": "cancelled"
+    })
+    
+    # Today's revenue (excluding cancelled orders)
     pipeline = [
-        {"$match": {"created_at": {"$gte": today.isoformat()}}},
+        {
+            "$match": {
+                "created_at": {"$gte": today.isoformat()},
+                "status": {"$ne": "cancelled"}
+            }
+        },
         {"$group": {"_id": None, "total": {"$sum": "$total_amount"}}}
     ]
     revenue_result = await db.orders.aggregate(pipeline).to_list(1)
@@ -577,14 +588,35 @@ async def get_dashboard_stats():
     # Pending orders
     pending_orders = await db.orders.count_documents({"status": "pending"})
     
+    # Preparing orders
+    preparing_orders = await db.orders.count_documents({"status": "preparing"})
+    
+    # Ready orders
+    ready_orders = await db.orders.count_documents({"status": "ready"})
+    
     # Active menu items
     active_menu_items = await db.menu_items.count_documents({"is_available": True})
     
+    # Total invoices generated today
+    todays_invoices = await db.invoices.count_documents({
+        "created_at": {"$gte": today.isoformat()}
+    })
+    
+    # Pending payments
+    pending_payments = await db.invoices.count_documents({
+        "payment_status": "pending"
+    })
+    
     return {
         "todays_orders": todays_orders,
+        "todays_cancelled": todays_cancelled,
         "todays_revenue": todays_revenue,
         "pending_orders": pending_orders,
-        "active_menu_items": active_menu_items
+        "preparing_orders": preparing_orders,
+        "ready_orders": ready_orders,
+        "active_menu_items": active_menu_items,
+        "todays_invoices": todays_invoices,
+        "pending_payments": pending_payments
     }
 
 # Initialize sample data
