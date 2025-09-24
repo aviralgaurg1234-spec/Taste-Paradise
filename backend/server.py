@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 import uuid
-from datetime import datetime
-
+from datetime import datetime, timezone
+from enum import Enum
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,32 +25,393 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Enums
+class OrderStatus(str, Enum):
+    PENDING = "pending"
+    PREPARING = "preparing"
+    READY = "ready"
+    SERVED = "served"
+    CANCELLED = "cancelled"
 
-# Define Models
-class StatusCheck(BaseModel):
+class PaymentStatus(str, Enum):
+    PENDING = "pending"
+    PAID = "paid"
+    PARTIAL = "partial"
+
+# Models
+class RestaurantProfile(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    name: str
+    address: str
+    phone: str
+    email: str
+    gst_number: Optional[str] = None
+    logo_url: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class RestaurantProfileCreate(BaseModel):
+    name: str
+    address: str
+    phone: str
+    email: str
+    gst_number: Optional[str] = None
+    logo_url: Optional[str] = None
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class MenuCategory(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    description: Optional[str] = None
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
+class MenuCategoryCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+class MenuItem(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    description: Optional[str] = None
+    category_id: str
+    price: float
+    is_available: bool = True
+    is_veg: bool = True
+    prep_time: Optional[int] = None  # in minutes
+    image_url: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class MenuItemCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    category_id: str
+    price: float
+    is_veg: bool = True
+    prep_time: Optional[int] = None
+    image_url: Optional[str] = None
+
+class OrderItem(BaseModel):
+    menu_item_id: str
+    menu_item_name: str
+    quantity: int
+    unit_price: float
+    total_price: float
+    special_instructions: Optional[str] = None
+
+class Order(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    order_number: str
+    table_number: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    items: List[OrderItem]
+    subtotal: float
+    tax_amount: float
+    total_amount: float
+    status: OrderStatus = OrderStatus.PENDING
+    payment_status: PaymentStatus = PaymentStatus.PENDING
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class OrderCreate(BaseModel):
+    table_number: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    items: List[OrderItem]
+
+class KOT(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    order_id: str
+    order_number: str
+    table_number: Optional[str] = None
+    items: List[OrderItem]
+    status: str = "pending"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Helper functions
+def prepare_for_mongo(data):
+    """Convert datetime objects to ISO strings for MongoDB storage"""
+    if isinstance(data, dict):
+        for key, value in data.items():
+            if isinstance(value, datetime):
+                data[key] = value.isoformat()
+            elif isinstance(value, list):
+                data[key] = [prepare_for_mongo(item) if isinstance(item, dict) else item for item in value]
+            elif isinstance(value, dict):
+                data[key] = prepare_for_mongo(value)
+    return data
+
+def parse_from_mongo(item):
+    """Parse datetime strings back to datetime objects from MongoDB"""
+    if isinstance(item, dict):
+        for key, value in item.items():
+            if isinstance(value, str) and key.endswith('_at'):
+                try:
+                    item[key] = datetime.fromisoformat(value)
+                except:
+                    pass
+            elif isinstance(value, list):
+                item[key] = [parse_from_mongo(sub_item) if isinstance(sub_item, dict) else sub_item for sub_item in value]
+            elif isinstance(value, dict):
+                item[key] = parse_from_mongo(value)
+    return item
+
+# Restaurant Profile endpoints
+@api_router.post("/restaurant/profile", response_model=RestaurantProfile)
+async def create_restaurant_profile(profile: RestaurantProfileCreate):
+    profile_dict = profile.dict()
+    profile_obj = RestaurantProfile(**profile_dict)
+    profile_data = prepare_for_mongo(profile_obj.dict())
+    await db.restaurant_profiles.insert_one(profile_data)
+    return profile_obj
+
+@api_router.get("/restaurant/profile", response_model=RestaurantProfile)
+async def get_restaurant_profile():
+    profile = await db.restaurant_profiles.find_one()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Restaurant profile not found")
+    profile = parse_from_mongo(profile)
+    return RestaurantProfile(**profile)
+
+@api_router.put("/restaurant/profile", response_model=RestaurantProfile)
+async def update_restaurant_profile(profile: RestaurantProfileCreate):
+    existing_profile = await db.restaurant_profiles.find_one()
+    if not existing_profile:
+        raise HTTPException(status_code=404, detail="Restaurant profile not found")
+    
+    profile_data = prepare_for_mongo(profile.dict())
+    profile_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+    
+    await db.restaurant_profiles.update_one(
+        {"id": existing_profile["id"]},
+        {"$set": profile_data}
+    )
+    
+    updated_profile = await db.restaurant_profiles.find_one({"id": existing_profile["id"]})
+    updated_profile = parse_from_mongo(updated_profile)
+    return RestaurantProfile(**updated_profile)
+
+# Menu Category endpoints
+@api_router.post("/menu/categories", response_model=MenuCategory)
+async def create_menu_category(category: MenuCategoryCreate):
+    category_dict = category.dict()
+    category_obj = MenuCategory(**category_dict)
+    category_data = prepare_for_mongo(category_obj.dict())
+    await db.menu_categories.insert_one(category_data)
+    return category_obj
+
+@api_router.get("/menu/categories", response_model=List[MenuCategory])
+async def get_menu_categories():
+    categories = await db.menu_categories.find({"is_active": True}).to_list(1000)
+    return [MenuCategory(**parse_from_mongo(category)) for category in categories]
+
+# Menu Item endpoints
+@api_router.post("/menu/items", response_model=MenuItem)
+async def create_menu_item(item: MenuItemCreate):
+    # Verify category exists
+    category = await db.menu_categories.find_one({"id": item.category_id})
+    if not category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    item_dict = item.dict()
+    item_obj = MenuItem(**item_dict)
+    item_data = prepare_for_mongo(item_obj.dict())
+    await db.menu_items.insert_one(item_data)
+    return item_obj
+
+@api_router.get("/menu/items", response_model=List[MenuItem])
+async def get_menu_items(category_id: Optional[str] = None):
+    query = {"is_available": True}
+    if category_id:
+        query["category_id"] = category_id
+    
+    items = await db.menu_items.find(query).to_list(1000)
+    return [MenuItem(**parse_from_mongo(item)) for item in items]
+
+@api_router.get("/menu/items/{item_id}", response_model=MenuItem)
+async def get_menu_item(item_id: str):
+    item = await db.menu_items.find_one({"id": item_id})
+    if not item:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    item = parse_from_mongo(item)
+    return MenuItem(**item)
+
+# Order endpoints
+@api_router.post("/orders", response_model=Order)
+async def create_order(order: OrderCreate):
+    # Generate order number
+    order_count = await db.orders.count_documents({})
+    order_number = f"ORD{str(order_count + 1).zfill(4)}"
+    
+    # Calculate totals
+    subtotal = sum(item.total_price for item in order.items)
+    tax_rate = 0.18  # 18% GST
+    tax_amount = subtotal * tax_rate
+    total_amount = subtotal + tax_amount
+    
+    order_dict = order.dict()
+    order_obj = Order(
+        **order_dict,
+        order_number=order_number,
+        subtotal=subtotal,
+        tax_amount=tax_amount,
+        total_amount=total_amount
+    )
+    
+    order_data = prepare_for_mongo(order_obj.dict())
+    await db.orders.insert_one(order_data)
+    
+    # Create KOT
+    kot_obj = KOT(
+        order_id=order_obj.id,
+        order_number=order_number,
+        table_number=order.table_number,
+        items=order.items
+    )
+    kot_data = prepare_for_mongo(kot_obj.dict())
+    await db.kots.insert_one(kot_data)
+    
+    return order_obj
+
+@api_router.get("/orders", response_model=List[Order])
+async def get_orders(status: Optional[str] = None, limit: int = 50):
+    query = {}
+    if status:
+        query["status"] = status
+    
+    orders = await db.orders.find(query).sort("created_at", -1).limit(limit).to_list(limit)
+    return [Order(**parse_from_mongo(order)) for order in orders]
+
+@api_router.get("/orders/{order_id}", response_model=Order)
+async def get_order(order_id: str):
+    order = await db.orders.find_one({"id": order_id})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    order = parse_from_mongo(order)
+    return Order(**order)
+
+@api_router.put("/orders/{order_id}/status")
+async def update_order_status(order_id: str, status: OrderStatus):
+    order = await db.orders.find_one({"id": order_id})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    
+    update_data = {
+        "status": status,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.orders.update_one(
+        {"id": order_id},
+        {"$set": update_data}
+    )
+    
+    return {"message": "Order status updated successfully"}
+
+# KOT endpoints
+@api_router.get("/kots", response_model=List[KOT])
+async def get_kots(status: Optional[str] = None):
+    query = {}
+    if status:
+        query["status"] = status
+    
+    kots = await db.kots.find(query).sort("created_at", -1).to_list(1000)
+    return [KOT(**parse_from_mongo(kot)) for kot in kots]
+
+@api_router.get("/kots/{kot_id}", response_model=KOT)
+async def get_kot(kot_id: str):
+    kot = await db.kots.find_one({"id": kot_id})
+    if not kot:
+        raise HTTPException(status_code=404, detail="KOT not found")
+    kot = parse_from_mongo(kot)
+    return KOT(**kot)
+
+# Dashboard/Analytics endpoints
+@api_router.get("/dashboard/stats")
+async def get_dashboard_stats():
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    
+    # Today's orders
+    todays_orders = await db.orders.count_documents({
+        "created_at": {"$gte": today.isoformat()}
+    })
+    
+    # Today's revenue
+    pipeline = [
+        {"$match": {"created_at": {"$gte": today.isoformat()}}},
+        {"$group": {"_id": None, "total": {"$sum": "$total_amount"}}}
+    ]
+    revenue_result = await db.orders.aggregate(pipeline).to_list(1)
+    todays_revenue = revenue_result[0]["total"] if revenue_result else 0
+    
+    # Pending orders
+    pending_orders = await db.orders.count_documents({"status": "pending"})
+    
+    # Active menu items
+    active_menu_items = await db.menu_items.count_documents({"is_available": True})
+    
+    return {
+        "todays_orders": todays_orders,
+        "todays_revenue": todays_revenue,
+        "pending_orders": pending_orders,
+        "active_menu_items": active_menu_items
+    }
+
+# Initialize sample data
+@api_router.post("/init/sample-data")
+async def initialize_sample_data():
+    # Check if data already exists
+    existing_profile = await db.restaurant_profiles.find_one()
+    if existing_profile:
+        return {"message": "Sample data already exists"}
+    
+    # Create restaurant profile
+    sample_profile = RestaurantProfile(
+        name="Taste Paradise",
+        address="123 Food Street, Gourmet City, GC 12345",
+        phone="+91-9876543210",
+        email="info@tasteparadise.com",
+        gst_number="29ABCDE1234F1Z5"
+    )
+    await db.restaurant_profiles.insert_one(prepare_for_mongo(sample_profile.dict()))
+    
+    # Create menu categories
+    categories = [
+        MenuCategory(name="Starters", description="Appetizers and small plates"),
+        MenuCategory(name="Main Course", description="Primary dishes and entrees"),
+        MenuCategory(name="Beverages", description="Drinks and refreshments"),
+        MenuCategory(name="Desserts", description="Sweet treats and desserts")
+    ]
+    
+    category_data = [prepare_for_mongo(cat.dict()) for cat in categories]
+    await db.menu_categories.insert_many(category_data)
+    
+    # Create menu items
+    menu_items = [
+        # Starters
+        MenuItem(name="Paneer Tikka", description="Grilled cottage cheese cubes", category_id=categories[0].id, price=180.00, is_veg=True, prep_time=15),
+        MenuItem(name="Chicken Wings", description="Spicy buffalo wings", category_id=categories[0].id, price=220.00, is_veg=False, prep_time=20),
+        MenuItem(name="Veg Spring Rolls", description="Crispy vegetable rolls", category_id=categories[0].id, price=150.00, is_veg=True, prep_time=12),
+        
+        # Main Course
+        MenuItem(name="Butter Chicken", description="Creamy tomato chicken curry", category_id=categories[1].id, price=320.00, is_veg=False, prep_time=25),
+        MenuItem(name="Dal Tadka", description="Yellow lentils with spices", category_id=categories[1].id, price=180.00, is_veg=True, prep_time=20),
+        MenuItem(name="Biryani Veg", description="Fragrant basmati rice with vegetables", category_id=categories[1].id, price=280.00, is_veg=True, prep_time=30),
+        MenuItem(name="Biryani Chicken", description="Fragrant basmati rice with chicken", category_id=categories[1].id, price=350.00, is_veg=False, prep_time=35),
+        
+        # Beverages
+        MenuItem(name="Fresh Lime Water", description="Refreshing lime drink", category_id=categories[2].id, price=60.00, is_veg=True, prep_time=5),
+        MenuItem(name="Masala Chai", description="Spiced Indian tea", category_id=categories[2].id, price=40.00, is_veg=True, prep_time=8),
+        MenuItem(name="Mango Lassi", description="Creamy mango yogurt drink", category_id=categories[2].id, price=80.00, is_veg=True, prep_time=5),
+        
+        # Desserts
+        MenuItem(name="Gulab Jamun", description="Sweet milk dumplings in syrup", category_id=categories[3].id, price=120.00, is_veg=True, prep_time=10),
+        MenuItem(name="Ice Cream", description="Vanilla ice cream scoop", category_id=categories[3].id, price=80.00, is_veg=True, prep_time=2)
+    ]
+    
+    item_data = [prepare_for_mongo(item.dict()) for item in menu_items]
+    await db.menu_items.insert_many(item_data)
+    
+    return {"message": "Sample data initialized successfully"}
 
 # Include the router in the main app
 app.include_router(api_router)
