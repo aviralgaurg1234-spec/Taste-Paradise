@@ -200,9 +200,60 @@ async def create_menu_category(category: MenuCategoryCreate):
     return category_obj
 
 @api_router.get("/menu/categories", response_model=List[MenuCategory])
-async def get_menu_categories():
-    categories = await db.menu_categories.find({"is_active": True}).to_list(1000)
+async def get_menu_categories(include_inactive: bool = False):
+    query = {}
+    if not include_inactive:
+        query["is_active"] = True
+    
+    categories = await db.menu_categories.find(query).to_list(1000)
     return [MenuCategory(**parse_from_mongo(category)) for category in categories]
+
+@api_router.get("/menu/categories/{category_id}", response_model=MenuCategory)
+async def get_menu_category(category_id: str):
+    category = await db.menu_categories.find_one({"id": category_id})
+    if not category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    category = parse_from_mongo(category)
+    return MenuCategory(**category)
+
+@api_router.put("/menu/categories/{category_id}", response_model=MenuCategory)
+async def update_menu_category(category_id: str, category: MenuCategoryCreate):
+    # Verify category exists
+    existing_category = await db.menu_categories.find_one({"id": category_id})
+    if not existing_category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    category_data = prepare_for_mongo(category.dict())
+    category_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+    
+    await db.menu_categories.update_one(
+        {"id": category_id},
+        {"$set": category_data}
+    )
+    
+    updated_category = await db.menu_categories.find_one({"id": category_id})
+    updated_category = parse_from_mongo(updated_category)
+    return MenuCategory(**updated_category)
+
+@api_router.delete("/menu/categories/{category_id}")
+async def delete_menu_category(category_id: str):
+    # Verify category exists
+    existing_category = await db.menu_categories.find_one({"id": category_id})
+    if not existing_category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    # Check if category has menu items
+    items_count = await db.menu_items.count_documents({"category_id": category_id, "is_available": True})
+    if items_count > 0:
+        raise HTTPException(status_code=400, detail="Cannot delete category with active menu items")
+    
+    # Soft delete by setting is_active to False
+    await db.menu_categories.update_one(
+        {"id": category_id},
+        {"$set": {"is_active": False, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"message": "Category deleted successfully"}
 
 # Menu Item endpoints
 @api_router.post("/menu/items", response_model=MenuItem)
