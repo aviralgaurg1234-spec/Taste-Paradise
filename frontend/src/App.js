@@ -1145,6 +1145,7 @@ function App() {
           <Route path="/new-order" element={<NewOrder />} />
           <Route path="/orders" element={<OrdersList />} />
           <Route path="/kots" element={<KOTsList />} />
+          <Route path="/menu-management" element={<MenuManagement />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
