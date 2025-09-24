@@ -421,6 +421,20 @@ async def update_order_status(order_id: str, status: OrderStatus):
         {"$set": update_data}
     )
     
+    # Update corresponding KOT status
+    kot_status_map = {
+        OrderStatus.PENDING: "pending",
+        OrderStatus.PREPARING: "preparing", 
+        OrderStatus.READY: "ready",
+        OrderStatus.SERVED: "completed",
+        OrderStatus.CANCELLED: "cancelled"
+    }
+    
+    await db.kots.update_one(
+        {"order_id": order_id},
+        {"$set": {"status": kot_status_map[status], "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
     return {"message": "Order status updated successfully"}
 
 # KOT endpoints
