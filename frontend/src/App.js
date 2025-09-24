@@ -43,6 +43,9 @@ const Dashboard = () => {
               <div>
                 <p className="text-sm font-medium text-gray-600">Today's Orders</p>
                 <p className="text-3xl font-bold text-gray-900">{stats?.todays_orders || 0}</p>
+                {stats?.todays_cancelled > 0 && (
+                  <p className="text-sm text-red-600">{stats.todays_cancelled} cancelled</p>
+                )}
               </div>
               <div className="bg-blue-100 p-3 rounded-full">
                 <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -57,6 +60,7 @@ const Dashboard = () => {
               <div>
                 <p className="text-sm font-medium text-gray-600">Today's Revenue</p>
                 <p className="text-3xl font-bold text-gray-900">₹{stats?.todays_revenue?.toFixed(2) || 0}</p>
+                <p className="text-sm text-gray-500">{stats?.todays_invoices || 0} bills generated</p>
               </div>
               <div className="bg-green-100 p-3 rounded-full">
                 <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -66,14 +70,19 @@ const Dashboard = () => {
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow-md p-6 border-l-4 border-yellow-500">
+          <div className="bg-white rounded-lg shadow-md p-6 border-l-4 border-orange-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Pending Orders</p>
-                <p className="text-3xl font-bold text-gray-900">{stats?.pending_orders || 0}</p>
+                <p className="text-sm font-medium text-gray-600">Kitchen Status</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {stats?.pending_orders || 0} Pending
+                </p>
+                <p className="text-sm text-gray-500">
+                  {stats?.preparing_orders || 0} Preparing, {stats?.ready_orders || 0} Ready
+                </p>
               </div>
-              <div className="bg-yellow-100 p-3 rounded-full">
-                <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="bg-orange-100 p-3 rounded-full">
+                <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
               </div>
@@ -83,12 +92,13 @@ const Dashboard = () => {
           <div className="bg-white rounded-lg shadow-md p-6 border-l-4 border-purple-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Menu Items</p>
-                <p className="text-3xl font-bold text-gray-900">{stats?.active_menu_items || 0}</p>
+                <p className="text-sm font-medium text-gray-600">Payments</p>
+                <p className="text-3xl font-bold text-gray-900">{stats?.pending_payments || 0}</p>
+                <p className="text-sm text-gray-500">pending payments</p>
               </div>
               <div className="bg-purple-100 p-3 rounded-full">
                 <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
                 </svg>
               </div>
             </div>
