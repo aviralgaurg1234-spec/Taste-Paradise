@@ -455,6 +455,107 @@ async def get_kot(kot_id: str):
     kot = parse_from_mongo(kot)
     return KOT(**kot)
 
+@api_router.put("/kots/{kot_id}/status")
+async def update_kot_status(kot_id: str, kot_update: KOTUpdate):
+    kot = await db.kots.find_one({"id": kot_id})
+    if not kot:
+        raise HTTPException(status_code=404, detail="KOT not found")
+    
+    await db.kots.update_one(
+        {"id": kot_id},
+        {"$set": {"status": kot_update.status, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"message": "KOT status updated successfully"}
+
+# Invoice/Bill endpoints
+@api_router.post("/invoices", response_model=Invoice)
+async def generate_invoice(invoice_create: InvoiceCreate):
+    # Get order details
+    order = await db.orders.find_one({"id": invoice_create.order_id})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    
+    # Get restaurant profile
+    restaurant = await db.restaurant_profiles.find_one()
+    if not restaurant:
+        raise HTTPException(status_code=404, detail="Restaurant profile not found")
+    
+    # Check if invoice already exists
+    existing_invoice = await db.invoices.find_one({"order_id": invoice_create.order_id})
+    if existing_invoice:
+        raise HTTPException(status_code=400, detail="Invoice already exists for this order")
+    
+    # Generate bill number
+    invoice_count = await db.invoices.count_documents({})
+    bill_number = f"BILL{str(invoice_count + 1).zfill(4)}"
+    
+    order_obj = parse_from_mongo(order)
+    restaurant_obj = parse_from_mongo(restaurant)
+    
+    # Create invoice
+    invoice_obj = Invoice(
+        bill_number=bill_number,
+        order_id=order_obj["id"],
+        order_number=order_obj["order_number"],
+        restaurant_name=restaurant_obj["name"],
+        restaurant_address=restaurant_obj["address"],
+        restaurant_gst=restaurant_obj.get("gst_number"),
+        customer_name=order_obj.get("customer_name"),
+        customer_phone=order_obj.get("customer_phone"),
+        table_number=order_obj.get("table_number"),
+        items=order_obj["items"],
+        subtotal=order_obj["subtotal"],
+        tax_amount=order_obj["tax_amount"],
+        total_amount=order_obj["total_amount"],
+        payment_status=order_obj["payment_status"]
+    )
+    
+    invoice_data = prepare_for_mongo(invoice_obj.dict())
+    await db.invoices.insert_one(invoice_data)
+    
+    return invoice_obj
+
+@api_router.get("/invoices", response_model=List[Invoice])
+async def get_invoices(limit: int = 50):
+    invoices = await db.invoices.find().sort("created_at", -1).limit(limit).to_list(limit)
+    return [Invoice(**parse_from_mongo(invoice)) for invoice in invoices]
+
+@api_router.get("/invoices/{invoice_id}", response_model=Invoice)
+async def get_invoice(invoice_id: str):
+    invoice = await db.invoices.find_one({"id": invoice_id})
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    invoice = parse_from_mongo(invoice)
+    return Invoice(**invoice)
+
+@api_router.get("/orders/{order_id}/invoice", response_model=Invoice)
+async def get_order_invoice(order_id: str):
+    invoice = await db.invoices.find_one({"order_id": order_id})
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found for this order")
+    invoice = parse_from_mongo(invoice)
+    return Invoice(**invoice)
+
+@api_router.put("/invoices/{invoice_id}/payment-status")
+async def update_invoice_payment_status(invoice_id: str, payment_status: PaymentStatus):
+    invoice = await db.invoices.find_one({"id": invoice_id})
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    
+    await db.invoices.update_one(
+        {"id": invoice_id},
+        {"$set": {"payment_status": payment_status, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Also update order payment status
+    await db.orders.update_one(
+        {"id": invoice["order_id"]},
+        {"$set": {"payment_status": payment_status, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"message": "Payment status updated successfully"}
+
 # Dashboard/Analytics endpoints
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats():
