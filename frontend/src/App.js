@@ -518,7 +518,445 @@ const OrdersList = () => {
   );
 };
 
-// KOTs List Component
+// Menu Management Component
+const MenuManagement = () => {
+  const [categories, setCategories] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [showAddItem, setShowAddItem] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editingItem, setEditingItem] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
+  const [itemForm, setItemForm] = useState({
+    name: '', description: '', category_id: '', price: '', 
+    is_veg: true, prep_time: '', image_url: ''
+  });
+
+  useEffect(() => {
+    fetchCategories();
+    fetchMenuItems();
+  }, []);
+
+  const fetchCategories = async () => {
+    try {
+      const response = await axios.get(`${API}/menu/categories?include_inactive=true`);
+      setCategories(response.data);
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    }
+  };
+
+  const fetchMenuItems = async () => {
+    try {
+      const response = await axios.get(`${API}/menu/items?include_unavailable=true`);
+      setMenuItems(response.data);
+    } catch (error) {
+      console.error('Error fetching menu items:', error);
+    }
+  };
+
+  const handleCategorySubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      if (editingCategory) {
+        await axios.put(`${API}/menu/categories/${editingCategory.id}`, categoryForm);
+        alert('Category updated successfully!');
+      } else {
+        await axios.post(`${API}/menu/categories`, categoryForm);
+        alert('Category added successfully!');
+      }
+      setCategoryForm({ name: '', description: '' });
+      setShowAddCategory(false);
+      setEditingCategory(null);
+      fetchCategories();
+    } catch (error) {
+      console.error('Error saving category:', error);
+      alert('Error saving category. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleItemSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const itemData = {
+        ...itemForm,
+        price: parseFloat(itemForm.price),
+        prep_time: itemForm.prep_time ? parseInt(itemForm.prep_time) : null
+      };
+
+      if (editingItem) {
+        await axios.put(`${API}/menu/items/${editingItem.id}`, itemData);
+        alert('Menu item updated successfully!');
+      } else {
+        await axios.post(`${API}/menu/items`, itemData);
+        alert('Menu item added successfully!');
+      }
+      
+      setItemForm({
+        name: '', description: '', category_id: '', price: '', 
+        is_veg: true, prep_time: '', image_url: ''
+      });
+      setShowAddItem(false);
+      setEditingItem(null);
+      fetchMenuItems();
+    } catch (error) {
+      console.error('Error saving menu item:', error);
+      alert('Error saving menu item. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteCategory = async (categoryId) => {
+    if (window.confirm('Are you sure you want to delete this category?')) {
+      try {
+        await axios.delete(`${API}/menu/categories/${categoryId}`);
+        alert('Category deleted successfully!');
+        fetchCategories();
+      } catch (error) {
+        console.error('Error deleting category:', error);
+        alert('Error deleting category. Make sure no menu items are using this category.');
+      }
+    }
+  };
+
+  const deleteItem = async (itemId) => {
+    if (window.confirm('Are you sure you want to delete this menu item?')) {
+      try {
+        await axios.delete(`${API}/menu/items/${itemId}`);
+        alert('Menu item deleted successfully!');
+        fetchMenuItems();
+      } catch (error) {
+        console.error('Error deleting menu item:', error);
+        alert('Error deleting menu item. Please try again.');
+      }
+    }
+  };
+
+  const startEditCategory = (category) => {
+    setCategoryForm({ name: category.name, description: category.description || '' });
+    setEditingCategory(category);
+    setShowAddCategory(true);
+  };
+
+  const startEditItem = (item) => {
+    setItemForm({
+      name: item.name,
+      description: item.description || '',
+      category_id: item.category_id,
+      price: item.price.toString(),
+      is_veg: item.is_veg,
+      prep_time: item.prep_time ? item.prep_time.toString() : '',
+      image_url: item.image_url || ''
+    });
+    setEditingItem(item);
+    setShowAddItem(true);
+  };
+
+  const cancelEdit = () => {
+    setCategoryForm({ name: '', description: '' });
+    setItemForm({
+      name: '', description: '', category_id: '', price: '', 
+      is_veg: true, prep_time: '', image_url: ''
+    });
+    setShowAddCategory(false);
+    setShowAddItem(false);
+    setEditingCategory(null);
+    setEditingItem(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-7xl mx-auto">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Menu Management</h1>
+          <Link to="/" className="text-blue-600 hover:text-blue-800">← Back to Dashboard</Link>
+        </div>
+
+        {/* Categories Section */}
+        <div className="bg-white rounded-lg shadow-md mb-8">
+          <div className="p-6 border-b">
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-semibold">Categories</h2>
+              <button
+                onClick={() => setShowAddCategory(true)}
+                className="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors"
+              >
+                Add Category
+              </button>
+            </div>
+          </div>
+
+          {showAddCategory && (
+            <div className="p-6 border-b bg-gray-50">
+              <h3 className="text-lg font-medium mb-4">
+                {editingCategory ? 'Edit Category' : 'Add New Category'}
+              </h3>
+              <form onSubmit={handleCategorySubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Category Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={categoryForm.name}
+                    onChange={(e) => setCategoryForm({...categoryForm, name: e.target.value})}
+                    className="w-full p-2 border border-gray-300 rounded-lg"
+                    placeholder="e.g., Appetizers, Main Course"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <textarea
+                    value={categoryForm.description}
+                    onChange={(e) => setCategoryForm({...categoryForm, description: e.target.value})}
+                    className="w-full p-2 border border-gray-300 rounded-lg"
+                    placeholder="Optional description"
+                    rows="2"
+                  />
+                </div>
+                <div className="flex space-x-3">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors disabled:bg-gray-300"
+                  >
+                    {loading ? 'Saving...' : (editingCategory ? 'Update Category' : 'Add Category')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelEdit}
+                    className="bg-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-400 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <div className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {categories.map(category => (
+                <div key={category.id} className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex justify-between items-start mb-2">
+                    <h3 className="font-semibold text-gray-900">{category.name}</h3>
+                    <span className={`px-2 py-1 text-xs rounded ${category.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                      {category.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  {category.description && <p className="text-sm text-gray-600 mb-3">{category.description}</p>}
+                  <div className="flex space-x-2">
+                    <button 
+                      onClick={() => startEditCategory(category)}
+                      className="bg-blue-100 text-blue-700 px-3 py-1 rounded text-sm hover:bg-blue-200"
+                    >
+                      Edit
+                    </button>
+                    {category.is_active && (
+                      <button 
+                        onClick={() => deleteCategory(category.id)}
+                        className="bg-red-100 text-red-700 px-3 py-1 rounded text-sm hover:bg-red-200"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Menu Items Section */}
+        <div className="bg-white rounded-lg shadow-md">
+          <div className="p-6 border-b">
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-semibold">Menu Items</h2>
+              <button
+                onClick={() => setShowAddItem(true)}
+                className="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors"
+              >
+                Add Menu Item
+              </button>
+            </div>
+          </div>
+
+          {showAddItem && (
+            <div className="p-6 border-b bg-gray-50">
+              <h3 className="text-lg font-medium mb-4">
+                {editingItem ? 'Edit Menu Item' : 'Add New Menu Item'}
+              </h3>
+              <form onSubmit={handleItemSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Item Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={itemForm.name}
+                      onChange={(e) => setItemForm({...itemForm, name: e.target.value})}
+                      className="w-full p-2 border border-gray-300 rounded-lg"
+                      placeholder="e.g., Butter Chicken"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                    <select
+                      required
+                      value={itemForm.category_id}
+                      onChange={(e) => setItemForm({...itemForm, category_id: e.target.value})}
+                      className="w-full p-2 border border-gray-300 rounded-lg"
+                    >
+                      <option value="">Select Category</option>
+                      {categories.filter(cat => cat.is_active).map(category => (
+                        <option key={category.id} value={category.id}>{category.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <textarea
+                    value={itemForm.description}
+                    onChange={(e) => setItemForm({...itemForm, description: e.target.value})}
+                    className="w-full p-2 border border-gray-300 rounded-lg"
+                    placeholder="Description of the dish"
+                    rows="2"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Price (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={itemForm.price}
+                      onChange={(e) => setItemForm({...itemForm, price: e.target.value})}
+                      className="w-full p-2 border border-gray-300 rounded-lg"
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Prep Time (minutes)</label>
+                    <input
+                      type="number"
+                      value={itemForm.prep_time}
+                      onChange={(e) => setItemForm({...itemForm, prep_time: e.target.value})}
+                      className="w-full p-2 border border-gray-300 rounded-lg"
+                      placeholder="15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                    <select
+                      value={itemForm.is_veg}
+                      onChange={(e) => setItemForm({...itemForm, is_veg: e.target.value === 'true'})}
+                      className="w-full p-2 border border-gray-300 rounded-lg"
+                    >
+                      <option value={true}>Vegetarian</option>
+                      <option value={false}>Non-Vegetarian</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={itemForm.image_url}
+                    onChange={(e) => setItemForm({...itemForm, image_url: e.target.value})}
+                    className="w-full p-2 border border-gray-300 rounded-lg"
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
+
+                <div className="flex space-x-3">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors disabled:bg-gray-300"
+                  >
+                    {loading ? 'Saving...' : (editingItem ? 'Update Item' : 'Add Item')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelEdit}
+                    className="bg-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-400 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <div className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {menuItems.map(item => {
+                const category = categories.find(cat => cat.id === item.category_id);
+                return (
+                  <div key={item.id} className="border border-gray-200 rounded-lg p-4">
+                    <div className="flex justify-between items-start mb-2">
+                      <h3 className="font-semibold text-gray-900">{item.name}</h3>
+                      <div className="flex space-x-2">
+                        <span className={`px-2 py-1 text-xs rounded ${item.is_veg ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                          {item.is_veg ? 'VEG' : 'NON-VEG'}
+                        </span>
+                        <span className={`px-2 py-1 text-xs rounded ${item.is_available ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
+                          {item.is_available ? 'Available' : 'Unavailable'}
+                        </span>
+                      </div>
+                    </div>
+                    
+                    <p className="text-sm text-gray-600 mb-1">Category: {category?.name || 'Unknown'}</p>
+                    {item.description && <p className="text-sm text-gray-600 mb-2">{item.description}</p>}
+                    
+                    <div className="flex justify-between items-center mb-3">
+                      <span className="text-lg font-bold text-green-600">₹{item.price}</span>
+                      {item.prep_time && <span className="text-sm text-gray-500">{item.prep_time} min</span>}
+                    </div>
+                    
+                    <div className="flex space-x-2">
+                      <button 
+                        onClick={() => startEditItem(item)}
+                        className="bg-blue-100 text-blue-700 px-3 py-1 rounded text-sm hover:bg-blue-200"
+                      >
+                        Edit
+                      </button>
+                      {item.is_available && (
+                        <button 
+                          onClick={() => deleteItem(item.id)}
+                          className="bg-red-100 text-red-700 px-3 py-1 rounded text-sm hover:bg-red-200"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {menuItems.length === 0 && (
+              <div className="text-center py-8">
+                <p className="text-gray-500">No menu items found. Add your first menu item above.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 const KOTsList = () => {
   const [kots, setKots] = useState([]);
   const [loading, setLoading] = useState(true);
