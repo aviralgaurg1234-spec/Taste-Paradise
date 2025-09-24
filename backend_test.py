@@ -297,9 +297,7 @@ class RestaurantAPITester:
         
         try:
             # Update order status to preparing
-            response = self.session.put(f"{self.base_url}/orders/{order['id']}/status", 
-                                      json="preparing",
-                                      headers={'Content-Type': 'application/json'})
+            response = self.session.put(f"{self.base_url}/orders/{order['id']}/status?status=preparing")
             
             if response.status_code == 200:
                 # Verify the update by fetching the order
