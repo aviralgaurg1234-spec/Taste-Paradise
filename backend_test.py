@@ -686,8 +686,38 @@ class RestaurantAPITester:
         # Test sequence following the critical flow
         sample_data_ok = self.test_sample_data_initialization()
         profile_ok = self.test_restaurant_profile()
-        categories_ok = self.test_menu_categories()
+        categories = self.test_menu_categories()
         menu_items = self.test_menu_items()
+        
+        # NEW MENU MANAGEMENT TESTS
+        print("\n" + "=" * 50)
+        print("🆕 TESTING NEW MENU MANAGEMENT APIs")
+        print("=" * 50)
+        
+        # Test menu item operations
+        if menu_items:
+            updated_item = self.test_menu_item_update(menu_items)
+            deleted_item = self.test_menu_item_delete(menu_items)
+        
+        # Test menu items with filters
+        self.test_menu_items_with_filters()
+        
+        # Test category operations
+        if categories:
+            updated_category = self.test_category_update(categories)
+            self.test_category_delete_with_items(categories)
+        
+        # Test categories with filters
+        self.test_categories_with_filters()
+        
+        # Test creation of new items and categories
+        new_category = self.test_create_new_category()
+        if categories:
+            new_item = self.test_create_new_menu_item(categories)
+        
+        print("\n" + "=" * 50)
+        print("📊 CONTINUING WITH EXISTING TESTS")
+        print("=" * 50)
         
         # Order flow tests
         order = None
